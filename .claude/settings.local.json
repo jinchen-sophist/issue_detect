@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3:*)",
+      "Bash(go mod:*)",
+      "Bash(GOPROXY=https://proxy.golang.org,direct GONOSUMCHECK=* go mod:*)",
+      "Bash(GOPROXY=https://proxy.golang.org,direct go build:*)",
+      "Bash(GOPROXY=https://proxy.golang.org,direct go vet:*)",
+      "Bash(/tmp/go-defect-checker:*)",
+      "Bash(gtimeout 10:*)",
+      "Bash(xattr:*)",
+      "Bash(codesign:*)"
+    ]
+  }
+}

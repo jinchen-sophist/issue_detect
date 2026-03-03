@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Go 后端变更缺陷检测系统 · 技术方案</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Noto+Serif+SC:wght@300;400;600;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --bg2: #0f1524;
+    --bg3: #141929;
+    --card: #161d30;
+    --card2: #1c2540;
+    --border: #1e2d4a;
+    --border2: #253358;
+    --accent: #00d4ff;
+    --accent2: #7c3aed;
+    --accent3: #10b981;
+    --accent4: #f59e0b;
+    --accent5: #ef4444;
+    --text: #e2e8f0;
+    --text2: #94a3b8;
+    --text3: #64748b;
+    --glow: 0 0 20px rgba(0, 212, 255, 0.15);
+    --glow2: 0 0 30px rgba(124, 58, 237, 0.2);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrapper {
+    position: relative;
+    z-index: 1;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 32px 80px;
+  }
+
+  /* ── HEADER ── */
+  .hero {
+    padding: 64px 0 48px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 56px;
+    position: relative;
+  }
+  .hero::after {
+    content: '';
+    position: absolute;
+    bottom: -1px; left: 0;
+    width: 240px; height: 2px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(0,212,255,0.08);
+    border: 1px solid rgba(0,212,255,0.2);
+    border-radius: 4px;
+    padding: 4px 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 24px;
+  }
+  .badge::before { content: '◆'; font-size: 8px; }
+  h1 {
+    font-family: 'Noto Serif SC', serif;
+    font-size: clamp(28px, 4vw, 48px);
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.5px;
+    margin-bottom: 16px;
+    background: linear-gradient(135deg, #fff 0%, var(--accent) 60%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero-desc {
+    color: var(--text2);
+    font-size: 16px;
+    max-width: 640px;
+  }
+  .meta-row {
+    display: flex; gap: 24px; margin-top: 28px; flex-wrap: wrap;
+  }
+  .meta-item {
+    display: flex; align-items: center; gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; color: var(--text3);
+  }
+  .meta-item span { color: var(--text2); }
+
+  /* ── SECTION TITLES ── */
+  .section { margin-bottom: 56px; }
+  .sec-header {
+    display: flex; align-items: center; gap: 16px;
+    margin-bottom: 28px;
+  }
+  .sec-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--accent);
+    background: rgba(0,212,255,0.08);
+    border: 1px solid rgba(0,212,255,0.15);
+    border-radius: 3px;
+    padding: 3px 10px;
+    letter-spacing: 1px;
+  }
+  h2 {
+    font-family: 'Noto Serif SC', serif;
+    font-size: clamp(20px, 2.5vw, 26px);
+    font-weight: 600;
+    color: var(--text);
+  }
+  h3 {
+    font-size: 15px; font-weight: 600;
+    color: var(--text);
+    margin-bottom: 10px;
+  }
+  p { color: var(--text2); font-size: 14px; margin-bottom: 10px; }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .card:hover { border-color: var(--border2); box-shadow: var(--glow); }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  @media(max-width:900px) { .grid-3,.grid-4 { grid-template-columns: 1fr 1fr; } }
+  @media(max-width:600px) { .grid-2,.grid-3,.grid-4 { grid-template-columns: 1fr; } }
+
+  /* ── FLOW DIAGRAMS ── */
+  .flow-container {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 32px 24px;
+    overflow-x: auto;
+  }
+
+  /* Main pipeline diagram */
+  .pipeline {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    min-width: 900px;
+  }
+  .pipe-stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+  .pipe-stage:not(:last-child)::after {
+    content: '→';
+    position: absolute;
+    right: -14px;
+    top: 50%;
+    transform: translateY(-60%);
+    color: var(--accent);
+    font-size: 18px;
+    z-index: 2;
+  }
+  .pipe-box {
+    width: 100%;
+    background: var(--card2);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    padding: 14px 10px;
+    text-align: center;
+    position: relative;
+  }
+  .pipe-box.accent-blue { border-color: rgba(0,212,255,0.4); box-shadow: 0 0 12px rgba(0,212,255,0.08); }
+  .pipe-box.accent-purple { border-color: rgba(124,58,237,0.4); box-shadow: 0 0 12px rgba(124,58,237,0.08); }
+  .pipe-box.accent-green { border-color: rgba(16,185,129,0.4); box-shadow: 0 0 12px rgba(16,185,129,0.08); }
+  .pipe-box.accent-yellow { border-color: rgba(245,158,11,0.4); box-shadow: 0 0 12px rgba(245,158,11,0.08); }
+  .pipe-box.accent-red { border-color: rgba(239,68,68,0.4); box-shadow: 0 0 12px rgba(239,68,68,0.08); }
+  .pipe-icon { font-size: 22px; margin-bottom: 6px; }
+  .pipe-title {
+    font-size: 12px; font-weight: 600; color: var(--text);
+    margin-bottom: 4px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .pipe-desc { font-size: 10px; color: var(--text3); line-height: 1.4; }
+  .pipe-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 8px; }
+  .pipe-tag {
+    font-size: 9px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    font-family: 'JetBrains Mono', monospace;
+    background: rgba(255,255,255,0.05);
+    color: var(--text3);
+    border: 1px solid rgba(255,255,255,0.07);
+  }
+
+  /* Agent diagram */
+  .agents-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 2px;
+    background: var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  @media(max-width:700px) { .agents-grid { grid-template-columns: 1fr; } }
+  .agent-cell {
+    background: var(--card2);
+    padding: 20px 16px;
+  }
+  .agent-header {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .agent-icon {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+  .agent-name { font-size: 13px; font-weight: 600; }
+  .agent-role { font-size: 10px; color: var(--text3); font-family: 'JetBrains Mono', monospace; }
+  .check-list { list-style: none; }
+  .check-list li {
+    font-size: 12px; color: var(--text2);
+    padding: 4px 0;
+    display: flex; gap: 8px; align-items: flex-start;
+  }
+  .check-list li::before { content: '·'; color: var(--accent); font-size: 18px; line-height: 1; flex-shrink: 0; }
+
+  /* Output schema */
+  .schema-block {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .schema-title {
+    background: var(--card2);
+    padding: 8px 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    border-bottom: 1px solid var(--border);
+    letter-spacing: 1px;
+  }
+  pre {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--text2);
+    padding: 18px 20px;
+    overflow-x: auto;
+    line-height: 1.6;
+    white-space: pre;
+  }
+  .kw { color: #7c3aed; }
+  .str { color: #10b981; }
+  .num { color: #f59e0b; }
+  .cmt { color: #475569; font-style: italic; }
+  .key { color: #00d4ff; }
+
+  /* Tag pills */
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .tag {
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    border: 1px solid;
+  }
+  .tag-blue { background: rgba(0,212,255,0.08); border-color: rgba(0,212,255,0.25); color: var(--accent); }
+  .tag-purple { background: rgba(124,58,237,0.08); border-color: rgba(124,58,237,0.25); color: #a78bfa; }
+  .tag-green { background: rgba(16,185,129,0.08); border-color: rgba(16,185,129,0.25); color: var(--accent3); }
+  .tag-yellow { background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.25); color: var(--accent4); }
+  .tag-red { background: rgba(239,68,68,0.08); border-color: rgba(239,68,68,0.25); color: var(--accent5); }
+
+  /* Numbered steps */
+  .steps { display: flex; flex-direction: column; gap: 2px; }
+  .step {
+    display: flex; gap: 16px; align-items: flex-start;
+    background: var(--card2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px 18px;
+    position: relative;
+  }
+  .step-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--accent);
+    background: rgba(0,212,255,0.1);
+    border: 1px solid rgba(0,212,255,0.2);
+    border-radius: 4px;
+    padding: 2px 9px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .step-content h3 { font-size: 13px; margin-bottom: 4px; }
+  .step-content p { font-size: 12px; margin: 0; }
+
+  /* Confidence table */
+  .conf-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .conf-table th {
+    background: var(--card2);
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--text3);
+    letter-spacing: 1px;
+    border-bottom: 1px solid var(--border2);
+  }
+  .conf-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text2);
+    font-size: 12px;
+    vertical-align: top;
+  }
+  .conf-table tr:last-child td { border-bottom: none; }
+  .conf-table tr:hover td { background: rgba(255,255,255,0.02); }
+  .dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+  }
+  .dot-red { background: var(--accent5); box-shadow: 0 0 6px var(--accent5); }
+  .dot-yellow { background: var(--accent4); box-shadow: 0 0 6px var(--accent4); }
+  .dot-green { background: var(--accent3); box-shadow: 0 0 6px var(--accent3); }
+  .dot-blue { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+  /* Arch diagram with boxes and lines */
+  .arch {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 32px;
+    overflow-x: auto;
+  }
+  .arch-inner { min-width: 800px; }
+  .arch-row {
+    display: flex; gap: 12px; align-items: stretch; margin-bottom: 0;
+  }
+  .arch-arrow-down {
+    display: flex; justify-content: center; padding: 6px 0;
+    color: var(--text3); font-size: 18px;
+  }
+  .arch-box {
+    flex: 1;
+    background: var(--card2);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    padding: 12px 14px;
+    text-align: center;
+    font-size: 12px;
+  }
+  .arch-box.highlight { border-color: rgba(0,212,255,0.35); }
+  .arch-box .arch-box-title { font-weight: 600; font-size: 12px; margin-bottom: 4px; }
+  .arch-box .arch-box-sub { font-size: 10px; color: var(--text3); font-family: 'JetBrains Mono', monospace; }
+  .arch-label {
+    writing-mode: vertical-rl;
+    font-size: 10px;
+    color: var(--text3);
+    font-family: 'JetBrains Mono', monospace;
+    padding: 8px 4px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    letter-spacing: 1px;
+    text-align: center;
+    flex-shrink: 0;
+    align-self: stretch;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .spacer { width: 32px; flex-shrink: 0; }
+  .connector {
+    display: flex; align-items: center; justify-content: center;
+    color: var(--accent); font-size: 22px;
+    padding: 0 4px;
+    flex-shrink: 0;
+  }
+
+  /* Divider */
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border2), transparent);
+    margin: 48px 0;
+  }
+
+  /* Info box */
+  .info-box {
+    background: rgba(0,212,255,0.04);
+    border: 1px solid rgba(0,212,255,0.15);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 6px 6px 0;
+    padding: 14px 18px;
+    margin: 16px 0;
+  }
+  .info-box p { color: var(--text2); font-size: 13px; margin: 0; }
+  .warn-box {
+    background: rgba(245,158,11,0.04);
+    border: 1px solid rgba(245,158,11,0.15);
+    border-left: 3px solid var(--accent4);
+    border-radius: 0 6px 6px 0;
+    padding: 14px 18px;
+    margin: 16px 0;
+  }
+  .warn-box p { color: var(--text2); font-size: 13px; margin: 0; }
+
+  /* TOC */
+  .toc {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px 28px;
+    margin-bottom: 48px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 32px;
+  }
+  @media(max-width:600px) { .toc { grid-template-columns: 1fr; } }
+  .toc-item {
+    display: flex; gap: 10px; align-items: center;
+    font-size: 13px; color: var(--text2);
+    padding: 5px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    text-decoration: none;
+    transition: color 0.15s;
+  }
+  .toc-item:hover { color: var(--accent); }
+  .toc-item .toc-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; color: var(--text3);
+    width: 24px; flex-shrink: 0;
+  }
+
+  /* Horizontal rule between agent phases */
+  .phase-sep {
+    display: flex; align-items: center; gap: 12px;
+    margin: 20px 0;
+  }
+  .phase-sep-line { flex: 1; height: 1px; background: var(--border); }
+  .phase-sep-label {
+    font-size: 10px; color: var(--text3);
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+
+  /* Metric chips */
+  .metrics-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+  .metric {
+    background: var(--card2);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    padding: 12px 16px;
+    min-width: 100px;
+  }
+  .metric-val { font-family: 'JetBrains Mono', monospace; font-size: 22px; font-weight: 700; }
+  .metric-label { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .metric.blue .metric-val { color: var(--accent); }
+  .metric.purple .metric-val { color: #a78bfa; }
+  .metric.green .metric-val { color: var(--accent3); }
+  .metric.yellow .metric-val { color: var(--accent4); }
+
+  /* Footer */
+  .footer {
+    border-top: 1px solid var(--border);
+    padding-top: 32px;
+    margin-top: 64px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .footer-left { font-size: 12px; color: var(--text3); font-family: 'JetBrains Mono', monospace; }
+  .footer-right { display: flex; gap: 16px; }
+  .footer-tag {
+    font-size: 11px; color: var(--text3);
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="badge">Technical Design Document · v1.0</div>
+    <h1>Go 后端变更缺陷<br>智能检测系统</h1>
+    <p class="hero-desc">基于多 Agent 协作、Tree-sitter 语法分析与 LLM 推理的 Golang 代码变更缺陷检测技术方案，面向高召回率与高准确率的工程 & 业务双维度缺陷识别。</p>
+    <div class="meta-row">
+      <div class="meta-item">语言 <span>Golang</span></div>
+      <div class="meta-item">分析引擎 <span>Tree-sitter + LLM</span></div>
+      <div class="meta-item">架构模式 <span>Multi-Agent Pipeline</span></div>
+      <div class="meta-item">目标 <span>Recall ↑ · Precision ↑</span></div>
+    </div>
+  </div>
+
+  <!-- TOC -->
+  <nav>
+    <div class="toc">
+      <a class="toc-item" href="#overview"><span class="toc-num">01</span>系统全景与设计目标</a>
+      <a class="toc-item" href="#input"><span class="toc-num">02</span>输入层与预处理</a>
+      <a class="toc-item" href="#diff"><span class="toc-num">03</span>Git Diff 解析与结构化</a>
+      <a class="toc-item" href="#treesitter"><span class="toc-num">04</span>Tree-sitter 语法单元提取</a>
+      <a class="toc-item" href="#prd"><span class="toc-num">05</span>PRD 功能点提取</a>
+      <a class="toc-item" href="#agents"><span class="toc-num">06</span>多 Agent 缺陷检测</a>
+      <a class="toc-item" href="#validation"><span class="toc-num">07</span>校验 Agent 精度提升</a>
+      <a class="toc-item" href="#filter"><span class="toc-num">08</span>缺陷过滤与透出策略</a>
+      <a class="toc-item" href="#schema"><span class="toc-num">09</span>数据结构与输出格式</a>
+      <a class="toc-item" href="#impl"><span class="toc-num">10</span>实现路径与部署建议</a>
+    </div>
+  </nav>
+
+  <!-- 01 OVERVIEW -->
+  <div class="section" id="overview">
+    <div class="sec-header">
+      <span class="sec-num">01</span>
+      <h2>系统全景与设计目标</h2>
+    </div>
+
+    <div class="info-box">
+      <p>系统核心设计哲学：<strong>以召回为先，以校验控精度</strong>。检测阶段宁可多报，通过后置校验 Agent 过滤误报；最终通过分类 × 置信度 × 不确定性三维过滤矩阵控制透出量与质量。</p>
+    </div>
+
+    <div class="arch" style="margin-top:20px;">
+      <div class="arch-inner">
+        <!-- Row 1: Input -->
+        <div class="arch-row">
+          <div class="arch-label">INPUT</div>
+          <div class="arch-box highlight" style="flex:2;">
+            <div class="arch-box-title">🖥 用户输入层</div>
+            <div class="arch-box-sub">git_repo · old_commit · new_commit · prd_url?</div>
+          </div>
+          <div class="connector">↓</div>
+          <div class="arch-box">
+            <div class="arch-box-title">📄 PRD 提取</div>
+            <div class="arch-box-sub">URL Fetch · 功能点切分</div>
+          </div>
+        </div>
+        <div class="arch-arrow-down">↓</div>
+
+        <!-- Row 2: Parsing -->
+        <div class="arch-row">
+          <div class="arch-label">PARSE</div>
+          <div class="arch-box">
+            <div class="arch-box-title">🔀 Git Diff</div>
+            <div class="arch-box-sub">文件 · 行 · 变更类型</div>
+          </div>
+          <div class="connector">+</div>
+          <div class="arch-box">
+            <div class="arch-box-title">🌲 Tree-sitter</div>
+            <div class="arch-box-sub">AST · 语法单元 · 引用图</div>
+          </div>
+          <div class="connector">→</div>
+          <div class="arch-box highlight" style="flex:2;">
+            <div class="arch-box-title">📦 变更语义上下文</div>
+            <div class="arch-box-sub">ChangeUnit[] · RefGraph · CallGraph</div>
+          </div>
+        </div>
+        <div class="arch-arrow-down">↓</div>
+
+        <!-- Row 3: Detection Agents -->
+        <div class="arch-row">
+          <div class="arch-label">DETECT</div>
+          <div class="arch-box" style="background:rgba(124,58,237,0.08);border-color:rgba(124,58,237,0.3);">
+            <div class="arch-box-title">🏗 工程缺陷 Agent</div>
+            <div class="arch-box-sub">并发·内存·错误处理<br>接口契约·依赖变更</div>
+          </div>
+          <div class="connector">‖</div>
+          <div class="arch-box" style="background:rgba(16,185,129,0.08);border-color:rgba(16,185,129,0.3);">
+            <div class="arch-box-title">📋 业务缺陷 Agent</div>
+            <div class="arch-box-sub">PRD一致性·边界条件<br>业务规则·幂等性</div>
+          </div>
+          <div class="connector">‖</div>
+          <div class="arch-box" style="background:rgba(245,158,11,0.08);border-color:rgba(245,158,11,0.3);">
+            <div class="arch-box-title">🔒 安全缺陷 Agent</div>
+            <div class="arch-box-sub">注入·权限·敏感数据<br>认证绕过·竞态</div>
+          </div>
+        </div>
+        <div class="arch-arrow-down">↓</div>
+
+        <!-- Row 4: Validation -->
+        <div class="arch-row">
+          <div class="arch-label">VERIFY</div>
+          <div class="arch-box highlight" style="flex:3;">
+            <div class="arch-box-title">✅ 校验 Agent（精度增强层）</div>
+            <div class="arch-box-sub">逻辑验证 · 反例生成 · 置信度修正 · 不确定性评估</div>
+          </div>
+        </div>
+        <div class="arch-arrow-down">↓</div>
+
+        <!-- Row 5: Filter & Output -->
+        <div class="arch-row">
+          <div class="arch-label">OUTPUT</div>
+          <div class="arch-box">
+            <div class="arch-box-title">🔽 过滤引擎</div>
+            <div class="arch-box-sub">置信度阈值 · 分类配额 · 不确定性剔除</div>
+          </div>
+          <div class="connector">→</div>
+          <div class="arch-box highlight" style="flex:2;">
+            <div class="arch-box-title">📊 最终缺陷报告</div>
+            <div class="arch-box-sub">DefectReport · 按类别排序 · 置信度标注</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="metrics-row" style="margin-top:20px;">
+      <div class="metric blue"><div class="metric-val">≥90%</div><div class="metric-label">目标召回率</div></div>
+      <div class="metric purple"><div class="metric-val">≥75%</div><div class="metric-label">目标精确率</div></div>
+      <div class="metric green"><div class="metric-val">3</div><div class="metric-label">并行检测 Agent</div></div>
+      <div class="metric yellow"><div class="metric-val">1</div><div class="metric-label">校验精度 Agent</div></div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- 02 INPUT -->
+  <div class="section" id="input">
+    <div class="sec-header">
+      <span class="sec-num">02</span>
+      <h2>输入层与预处理</h2>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>📥 必选参数</h3>
+        <div class="schema-block" style="margin-top:12px;">
+          <div class="schema-title">INPUT SCHEMA</div>
+          <pre><span class="key">git_repo</span>  <span class="str">"git@github.com:org/repo.git"</span>
+<span class="key">old_commit</span> <span class="str">"a1b2c3d"</span>  <span class="cmt"># base commit / tag</span>
+<span class="key">new_commit</span> <span class="str">"e4f5g6h"</span>  <span class="cmt"># head commit / tag</span></pre>
+        </div>
+        <p style="margin-top:10px;">支持 commit hash、branch name、tag 三种形式，系统统一 resolve 为 commit SHA。</p>
+      </div>
+      <div class="card">
+        <h3>📎 可选参数</h3>
+        <div class="schema-block" style="margin-top:12px;">
+          <div class="schema-title">OPTIONAL INPUT</div>
+          <pre><span class="key">prd_url</span>  <span class="str">"https://doc.example.com/prd"</span>
+         <span class="cmt"># 支持 Confluence / Notion / 
+         # 飞书文档 / 原始 HTML / PDF</span></pre>
+        </div>
+        <p style="margin-top:10px;">若提供 PRD URL，系统激活业务语义对齐流程，大幅提升业务缺陷检测的上下文质量。</p>
+      </div>
+    </div>
+    <div class="steps" style="margin-top:16px;">
+      <div class="step">
+        <span class="step-num">STEP 1</span>
+        <div class="step-content">
+          <h3>仓库克隆 / 拉取</h3>
+          <p>优先使用本地缓存（bare clone），执行 <code>git fetch</code> 确保两个 commit 均可达。支持 SSH / HTTPS 认证。</p>
+        </div>
+      </div>
+      <div class="step">
+        <span class="step-num">STEP 2</span>
+        <div class="step-content">
+          <h3>Commit 合法性验证</h3>
+          <p>校验 old_commit 在 new_commit 的 ancestor 链中；若不在同一分支则提示并进行 Merge Base 计算，以 Merge Base 作为 old_commit。</p>
+        </div>
+      </div>
+      <div class="step">
+        <span class="step-num">STEP 3</span>
+        <div class="step-content">
+          <h3>变更文件类型过滤</h3>
+          <p>仅保留 <code>.go</code> 文件（非 test 文件按需区分）；过滤 vendor/、generated code（含 <code>// Code generated</code> 注释）。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- 03 GIT DIFF -->
+  <div class="section" id="diff">
+    <div class="sec-header">
+      <span class="sec-num">03</span>
+      <h2>Git Diff 解析与结构化</h2>
+    </div>
+    <p>原始 Diff 经三层处理后转换为结构化变更单元，为 Tree-sitter 提供精确的 line range。</p>
+
+    <div class="flow-container" style="margin-top:20px;">
+      <div class="pipeline">
+        <div class="pipe-stage">
+          <div class="pipe-box accent-blue">
+            <div class="pipe-icon">⌨️</div>
+            <div class="pipe-title">Raw Diff</div>
+            <div class="pipe-desc">git diff --unified=10<br>--diff-filter=ACDMR</div>
+            <div class="pipe-tags"><span class="pipe-tag">Unified Format</span></div>
+          </div>
+        </div>
+        <div class="pipe-stage">
+          <div class="pipe-box accent-purple">
+            <div class="pipe-icon">🔬</div>
+            <div class="pipe-title">Hunk Parser</div>
+            <div class="pipe-desc">提取 @@ -l,s +l,s @@<br>新增/删除行分组</div>
+            <div class="pipe-tags"><span class="pipe-tag">Hunk[]</span></div>
+          </div>
+        </div>
+        <div class="pipe-stage">
+          <div class="pipe-box accent-green">
+            <div class="pipe-icon">🗂</div>
+            <div class="pipe-title">FileChange</div>
+            <div class="pipe-desc">文件级聚合：rename<br>mode change·binary</div>
+            <div class="pipe-tags"><span class="pipe-tag">FileChange[]</span></div>
+          </div>
+        </div>
+        <div class="pipe-stage">
+          <div class="pipe-box accent-yellow">
+            <div class="pipe-icon">📐</div>
+            <div class="pipe-title">Line Range Map</div>
+            <div class="pipe-desc">old/new 行号双向映射<br>上下文窗口扩展</div>
+            <div class="pipe-tags"><span class="pipe-tag">LineRangeMap</span></div>
+          </div>
+        </div>
+        <div class="pipe-stage">
+          <div class="pipe-box accent-red">
+            <div class="pipe-icon">📦</div>
+            <div class="pipe-title">DiffContext</div>
+            <div class="pipe-desc">完整变更上下文<br>含前后 N 行</div>
+            <div class="pipe-tags"><span class="pipe-tag">DiffContext</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card">
+        <h3>关键 Git 命令集</h3>
+        <div class="schema-block" style="margin-top:10px;">
+          <pre><span class="cmt"># 结构化 diff（含重命名检测）</span>
+<span class="kw">git</span> diff <span class="str">--unified=10</span> \
+    <span class="str">--diff-filter=ACDMRT</span> \
+    <span class="str">--find-renames=50%</span> \
+    old_commit..new_commit \
+    <span class="str">-- "*.go"</span>
+
+<span class="cmt"># 提取文件列表</span>
+<span class="kw">git</span> diff <span class="str">--name-status</span> \
+    old_commit..new_commit
+
+<span class="cmt"># 获取完整文件内容（new版本）</span>
+<span class="kw">git</span> show new_commit:<span class="str">path/to/file.go</span></pre>
+        </div>
+      </div>
+      <div class="card">
+        <h3>变更类型分类</h3>
+        <ul class="check-list" style="margin-top:10px;">
+          <li><strong>ADD</strong> — 新增文件，需全量分析</li>
+          <li><strong>MODIFY</strong> — 修改文件，精确到 hunk</li>
+          <li><strong>DELETE</strong> — 删除文件，检查下游引用影响</li>
+          <li><strong>RENAME</strong> — 重命名，分析包路径变化</li>
+          <li><strong>COPY</strong> — 拷贝，检查是否携带旧逻辑缺陷</li>
+        </ul>
+        <div class="warn-box" style="margin-top:12px;">
+          <p>⚠️ 对于 DELETE 类型变更，需通过引用图分析所有调用方是否已处理该函数消失的情况。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- 04 TREE-SITTER -->
+  <div class="section" id="treesitter">
+    <div class="sec-header">
+      <span class="sec-num">04</span>
+      <h2>Tree-sitter 语法单元提取</h2>
+    </div>
+    <p>使用 <code>tree-sitter-go</code> 语法解析器，对变更文件的 old/new 两个版本分别构建 AST，提取语法单元及其引用关系图。</p>
+
+    <div class="grid-3" style="margin-top:20px;">
+      <div class="card">
+        <h3>🧱 提取的语法单元</h3>
+        <ul class="check-list" style="margin-top:8px;">
+          <li>函数声明 <code>func_declaration</code></li>
+          <li>方法声明 <code>method_declaration</code></li>
+          <li>结构体定义 <code>type_struct</code></li>
+          <li>接口定义 <code>type_interface</code></li>
+          <li>包级变量 <code>var_declaration</code></li>
+          <li>常量定义 <code>const_declaration</code></li>
+          <li>类型别名 <code>type_alias</code></li>
+          <li>init 函数 <code>init_func</code></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>🔗 引用关系分析</h3>
+        <ul class="check-list" style="margin-top:8px;">
+          <li>函数调用关系 Call Graph</li>
+          <li>类型嵌入关系 Embed Graph</li>
+          <li>接口实现关系 Impl Graph</li>
+          <li>全局变量读写关系</li>
+          <li>包级 init 依赖链</li>
+          <li>跨文件符号引用</li>
+          <li>goroutine 启动点</li>
+          <li>channel 收发点映射</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>📊 变更对比维度</h3>
+        <ul class="check-list" style="margin-top:8px;">
+          <li>签名变更（参数/返回值）</li>
+          <li>函数体逻辑变更（语句级 diff）</li>
+          <li>结构体字段增删改</li>
+          <li>接口方法变更</li>
+          <li>包变量初始化变更</li>
+          <li>receiver 类型变更</li>
+          <li>error 处理路径变更</li>
+          <li>锁/channel 操作变更</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="schema-block" style="margin-top:20px;">
+      <div class="schema-title">TREE-SITTER QUERY · 提取函数及调用</div>
+      <pre><span class="cmt">; 提取函数声明</span>
+(function_declaration
+  name: (identifier) @func.name
+  parameters: (parameter_list) @func.params
+  result: (_)? @func.result
+  body: (block) @func.body) @func.decl
+
+<span class="cmt">; 提取方法声明</span>
+(method_declaration
+  receiver: (parameter_list) @method.recv
+  name: (field_identifier) @method.name
+  parameters: (parameter_list) @method.params) @method.decl
+
+<span class="cmt">; 提取函数调用</span>
+(call_expression
+  function: [
+    (identifier) @call.func
+    (selector_expression
+      operand: (_) @call.recv
+      field: (field_identifier) @call.method)
+  ]) @call.expr
+
+<span class="cmt">; 提取 goroutine 启动</span>
+(go_statement
+  (call_expression) @goroutine.call) @goroutine</pre>
+    </div>
+
+    <div class="info-box" style="margin-top:16px;">
+      <p>Tree-sitter 增量解析：对于大文件，优先利用 tree-sitter 的 <strong>edit API</strong> 仅重新解析变更区域的语法子树，而非全量重解析，显著降低延迟。变更单元边界通过 line range intersection 确定。</p>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3>ChangeUnit 数据结构（核心抽象）</h3>
+      <div class="schema-block" style="margin-top:10px;">
+        <div class="schema-title">ChangeUnit</div>
+        <pre><span class="kw">type</span> <span class="key">ChangeUnit</span> <span class="kw">struct</span> {
+  ID         <span class="str">string</span>       <span class="cmt">// pkg.Type.Method 全限定名</span>
+  Kind       <span class="str">UnitKind</span>     <span class="cmt">// Func | Method | Struct | Interface | Var</span>
+  ChangeType <span class="str">ChangeType</span>   <span class="cmt">// Added | Modified | Deleted | Renamed</span>
+  OldNode    <span class="str">*ASTNode</span>     <span class="cmt">// old 版本 AST 节点（nil if Added）</span>
+  NewNode    <span class="str">*ASTNode</span>     <span class="cmt">// new 版本 AST 节点（nil if Deleted）</span>
+  OldCode    <span class="str">string</span>       <span class="cmt">// old 代码文本</span>
+  NewCode    <span class="str">string</span>       <span class="cmt">// new 代码文本</span>
+  Callers    []<span class="str">string</span>     <span class="cmt">// 直接调用方（包内+跨包）</span>
+  Callees    []<span class="str">string</span>     <span class="cmt">// 调用的下游函数</span>
+  RefTypes   []<span class="str">string</span>     <span class="cmt">// 引用的类型</span>
+  SignatureDiff <span class="str">*SigDiff</span>  <span class="cmt">// 签名变化详情（nil if no sig change）</span>
+  File       <span class="str">string</span>       <span class="cmt">// 源文件路径</span>
+  LineRange  <span class="str">[2]int</span>       <span class="cmt">// [start, end] in new version</span>
+}</pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- 05 PRD -->
+  <div class="section" id="prd">
+    <div class="sec-header">
+      <span class="sec-num">05</span>
+      <h2>PRD 功能点提取</h2>
+    </div>
+    <p>若用户提供 PRD URL，激活业务语义对齐流程。通过 LLM 从非结构化文档中提取功能点列表，供业务缺陷检测 Agent 使用。</p>
+
+    <div class="flow-container" style="margin-top:16px;">
+      <div class="pipeline">
+        <div class="pipe-stage">
+          <div class="pipe-box accent-blue">
+            <div class="pipe-icon">🌐</div>
+            <div class="pipe-title">URL Fetch</div>
+            <div class="pipe-desc">HTTP 抓取<br>格式识别<br>HTML/PDF</div>
+          </div>
+        </div>
+        <div class="pipe-stage">
+          <div class="pipe-box accent-purple">
+            <div class="pipe-icon">🧹</div>
+            <div class="pipe-title">内容清洗</div>
+            <div class="pipe-desc">正文提取<br>去导航/页脚<br>Markdown化</div>
+          </div>
+        </div>
+        <div class="pipe-stage">
+          <div class="pipe-box accent-green">
+            <div class="pipe-icon">✂️</div>
+            <div class="pipe-title">Chunking</div>
+            <div class="pipe-desc">按章节切分<br>Token 控制<br>≤4k/chunk</div>
+          </div>
+        </div>
+        <div class="pipe-stage">
+          <div class="pipe-box accent-yellow">
+            <div class="pipe-icon">🤖</div>
+            <div class="pipe-title">LLM 提取</div>
+            <div class="pipe-desc">功能点识别<br>验收条件<br>边界条件</div>
+          </div>
+        </div>
+        <div class="pipe-stage">
+          <div class="pipe-box accent-red">
+            <div class="pipe-icon">🗃</div>
+            <div class="pipe-title">FeatureSpec[]</div>
+            <div class="pipe-desc">功能点列表<br>与代码单元<br>初步对齐</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card">
+        <h3>LLM 提取 Prompt 模板</h3>
+        <div class="schema-block" style="margin-top:10px;">
+          <pre><span class="cmt">SYSTEM: 你是需求分析专家，从PRD文档中
+提取结构化功能点。</span>
+
+<span class="cmt">输出格式（JSON Array）:</span>
+[{
+  <span class="key">"id"</span>: <span class="str">"F001"</span>,
+  <span class="key">"title"</span>: <span class="str">"功能点名称"</span>,
+  <span class="key">"description"</span>: <span class="str">"..."</span>,
+  <span class="key">"acceptance"</span>: [<span class="str">"验收条件1"</span>,...],
+  <span class="key">"boundaries"</span>: [<span class="str">"边界条件1"</span>,...],
+  <span class="key">"keywords"</span>: [<span class="str">"关键词"</span>,...],
+  <span class="key">"api_hints"</span>: [<span class="str">"接口名称提示"</span>,...]
+}]</pre>
+        </div>
+      </div>
+      <div class="card">
+        <h3>功能点与代码单元对齐策略</h3>
+        <ul class="check-list" style="margin-top:10px;">
+          <li><strong>关键词匹配</strong> — 功能点 keywords vs 函数/方法名、注释</li>
+          <li><strong>API 路由匹配</strong> — api_hints vs Handler 函数名</li>
+          <li><strong>语义向量相似度</strong> — 嵌入模型计算功能描述与代码注释相似度</li>
+          <li><strong>调用链追踪</strong> — 从 Handler 层沿调用链下钻，标记关联 ChangeUnit</li>
+        </ul>
+        <div class="tags" style="margin-top:12px;">
+          <span class="tag tag-green">Confluence 支持</span>
+          <span class="tag tag-blue">Notion 支持</span>
+          <span class="tag tag-purple">飞书文档支持</span>
+          <span class="tag tag-yellow">PDF 支持</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- 06 AGENTS -->
+  <div class="section" id="agents">
+    <div class="sec-header">
+      <span class="sec-num">06</span>
+      <h2>多 Agent 缺陷检测（召回优先）</h2>
+    </div>
+
+    <div class="info-box">
+      <p>三个检测 Agent 并行执行，每个 Agent 专注特定缺陷域，输出原始候选缺陷列表。召回率策略：每个 Agent 使用低置信度阈值（&gt;0.3 即纳入候选），依赖后置校验 Agent 提升精度。</p>
+    </div>
+
+    <div class="agents-grid" style="margin-top:20px;">
+      <!-- Agent 1 -->
+      <div class="agent-cell">
+        <div class="agent-header">
+          <div class="agent-icon" style="background:rgba(124,58,237,0.15);border:1px solid rgba(124,58,237,0.3);">🏗</div>
+          <div>
+            <div class="agent-name">工程缺陷 Agent</div>
+            <div class="agent-role">EngineeringDefectAgent</div>
+          </div>
+        </div>
+        <ul class="check-list">
+          <li><strong>并发安全</strong> — goroutine 泄漏、data race、channel 死锁、sync.Mutex 误用</li>
+          <li><strong>内存管理</strong> — 大对象 escape to heap、slice 长持引用、defer 在循环中</li>
+          <li><strong>错误处理</strong> — error 被丢弃、panic recover 缺失、error wrap 不完整</li>
+          <li><strong>接口契约</strong> — 接口签名变更致调用方编译错误、nil 实现检查</li>
+          <li><strong>依赖变更</strong> — 结构体字段删改致序列化兼容问题、DB schema 不一致</li>
+          <li><strong>初始化顺序</strong> — init() 依赖圈、全局变量初始化竞态</li>
+          <li><strong>Context 使用</strong> — Context 未传递、超时未设置</li>
+          <li><strong>资源释放</strong> — file/conn/ticker 未 Close</li>
+        </ul>
+      </div>
+
+      <!-- Agent 2 -->
+      <div class="agent-cell">
+        <div class="agent-header">
+          <div class="agent-icon" style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.3);">📋</div>
+          <div>
+            <div class="agent-name">业务缺陷 Agent</div>
+            <div class="agent-role">BusinessDefectAgent</div>
+          </div>
+        </div>
+        <ul class="check-list">
+          <li><strong>PRD 一致性</strong> — 功能实现与需求规格偏差（仅在有 PRD 时激活）</li>
+          <li><strong>边界条件</strong> — 数值边界未校验、空集合处理遗漏、零值语义错误</li>
+          <li><strong>幂等性</strong> — 重复请求处理、重复消费 MQ 消息的副作用</li>
+          <li><strong>事务完整性</strong> — 跨服务操作无补偿、DB 操作非原子</li>
+          <li><strong>状态机</strong> — 业务状态流转缺少非法状态检查</li>
+          <li><strong>分页/排序</strong> — 大列表无分页、排序字段未校验</li>
+          <li><strong>时间逻辑</strong> — 时区处理、时间比较语义错误</li>
+          <li><strong>数据一致性</strong> — 缓存与 DB 双写不一致、读写分离延迟未处理</li>
+        </ul>
+      </div>
+
+      <!-- Agent 3 -->
+      <div class="agent-cell">
+        <div class="agent-header">
+          <div class="agent-icon" style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);">🔒</div>
+          <div>
+            <div class="agent-name">安全缺陷 Agent</div>
+            <div class="agent-role">SecurityDefectAgent</div>
+          </div>
+        </div>
+        <ul class="check-list">
+          <li><strong>SQL 注入</strong> — 字符串拼接 SQL、ORM 原始查询参数</li>
+          <li><strong>权限校验</strong> — 接口鉴权中间件缺失、越权访问</li>
+          <li><strong>敏感数据</strong> — 密码/Token 明文日志、响应泄露 PII</li>
+          <li><strong>认证绕过</strong> — JWT 验证不完整、session 固定</li>
+          <li><strong>SSRF/Path Traversal</strong> — 用户输入路径未净化</li>
+          <li><strong>速率限制</strong> — 关键接口缺少限流</li>
+          <li><strong>密码学误用</strong> — MD5/SHA1 用于安全场景、固定随机种子</li>
+          <li><strong>依赖漏洞</strong> — go.mod 引入已知漏洞版本</li>
+        </ul>
+      </div>
+    </div>
+
+    <div style="margin-top:24px;">
+      <h3 style="margin-bottom:14px;">Agent 提示词工程策略</h3>
+      <div class="grid-2">
+        <div class="card">
+          <h3>🎯 Context 组装策略</h3>
+          <p>每次 LLM 调用的上下文构成：</p>
+          <ul class="check-list" style="margin-top:8px;">
+            <li><strong>变更单元</strong> old/new 代码（diff 格式）</li>
+            <li><strong>调用方代码</strong> 前 N 层 caller（提供调用契约上下文）</li>
+            <li><strong>被调用方签名</strong> callee 的签名与文档注释</li>
+            <li><strong>相关类型定义</strong> 变更涉及的 struct/interface</li>
+            <li><strong>PRD 功能点</strong>（可选，business agent 专用）</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>🔁 Chain-of-Thought 推理模式</h3>
+          <p>Prompt 要求 LLM 按以下步骤推理：</p>
+          <ul class="check-list" style="margin-top:8px;">
+            <li><strong>OBSERVE</strong> — 描述代码变更的结构变化</li>
+            <li><strong>HYPOTHESIZE</strong> — 列举可能的缺陷假设</li>
+            <li><strong>REASON</strong> — 对每个假设给出具体证据</li>
+            <li><strong>ASSESS</strong> — 评估置信度和不确定性来源</li>
+            <li><strong>OUTPUT</strong> — 输出结构化 JSON 缺陷列表</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="schema-block" style="margin-top:20px;">
+      <div class="schema-title">CANDIDATE DEFECT OUTPUT SCHEMA</div>
+      <pre>{
+  <span class="key">"defect_id"</span>: <span class="str">"ENG-001"</span>,
+  <span class="key">"agent"</span>: <span class="str">"EngineeringDefectAgent"</span>,
+  <span class="key">"category"</span>: <span class="str">"ConcurrencySafety"</span>,       <span class="cmt">// 缺陷分类</span>
+  <span class="key">"subcategory"</span>: <span class="str">"GoroutineLeak"</span>,
+  <span class="key">"change_unit_id"</span>: <span class="str">"pkg.Service.ProcessTask"</span>,
+  <span class="key">"file"</span>: <span class="str">"internal/service/task.go"</span>,
+  <span class="key">"line_range"</span>: [<span class="num">42</span>, <span class="num">67</span>],
+  <span class="key">"description"</span>: <span class="str">"goroutine 在 context 取消后未退出..."</span>,
+  <span class="key">"evidence"</span>: <span class="str">"第48行启动 goroutine 但未监听 ctx.Done()"</span>,
+  <span class="key">"confidence"</span>: <span class="num">0.82</span>,               <span class="cmt">// [0,1] 初始置信度</span>
+  <span class="key">"uncertainty"</span>: {
+    <span class="key">"level"</span>: <span class="str">"LOW"</span>,                  <span class="cmt">// LOW|MEDIUM|HIGH</span>
+    <span class="key">"reasons"</span>: [<span class="str">"goroutine内部有自终止条件需确认"</span>]
+  },
+  <span class="key">"severity"</span>: <span class="str">"HIGH"</span>,              <span class="cmt">// CRITICAL|HIGH|MEDIUM|LOW</span>
+  <span class="key">"fix_hint"</span>: <span class="str">"在 select 中增加 case &lt;-ctx.Done(): return"</span>
+}</pre>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- 07 VALIDATION -->
+  <div class="section" id="validation">
+    <div class="sec-header">
+      <span class="sec-num">07</span>
+      <h2>校验 Agent（精度增强层）</h2>
+    </div>
+
+    <p>所有候选缺陷汇聚后，进入校验 Agent 流水线，通过三轮独立校验机制显著降低误报率。</p>
+
+    <div class="steps" style="margin-top:20px;">
+      <div class="step">
+        <span class="step-num">V-PASS 1</span>
+        <div class="step-content">
+          <h3>逻辑反例校验（Logic Counterexample）</h3>
+          <p>针对每个候选缺陷，要求 LLM 给出「此缺陷不成立的理由」：是否存在隐式保护机制（上层已加锁、框架已处理 panic 等）？若 LLM 能给出有力反例，降低 confidence。</p>
+        </div>
+      </div>
+      <div class="step">
+        <span class="step-num">V-PASS 2</span>
+        <div class="step-content">
+          <h3>代码路径可达性验证（Reachability Check）</h3>
+          <p>结合 CallGraph 分析缺陷代码路径是否可达：若缺陷代码在死代码区域、编译条件未启用分支、永不被调用的函数中，则标记为 <strong>UNREACHABLE</strong> 并剔除。</p>
+        </div>
+      </div>
+      <div class="step">
+        <span class="step-num">V-PASS 3</span>
+        <div class="step-content">
+          <h3>测试覆盖交叉验证（Test Coverage Cross-check）</h3>
+          <p>若仓库包含 *_test.go，分析已有测试是否覆盖了缺陷代码路径。若存在相关测试且测试逻辑完整覆盖该缺陷场景，适当降低 confidence（测试不能完全排除运行时缺陷）。</p>
+        </div>
+      </div>
+      <div class="step">
+        <span class="step-num">V-PASS 4</span>
+        <div class="step-content">
+          <h3>多视角一致性校验（Multi-perspective Consensus）</h3>
+          <p>对 confidence ∈ [0.5, 0.75] 的中等置信度缺陷，使用不同 prompt 模板再次调用 LLM，比较两次输出的一致性。一致则提升 confidence，不一致则提升 uncertainty 级别。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="schema-block" style="margin-top:20px;">
+      <div class="schema-title">VALIDATED DEFECT SCHEMA（校验后）</div>
+      <pre>{
+  <span class="cmt">...原始字段...</span>
+  <span class="key">"confidence"</span>: <span class="num">0.87</span>,            <span class="cmt">// 校验后修正的置信度</span>
+  <span class="key">"confidence_delta"</span>: <span class="num">+0.05</span>,       <span class="cmt">// 校验带来的变化量</span>
+  <span class="key">"uncertainty"</span>: {
+    <span class="key">"level"</span>: <span class="str">"LOW"</span>,
+    <span class="key">"reasons"</span>: [],
+    <span class="key">"counterarguments_checked"</span>: <span class="kw">true</span>
+  },
+  <span class="key">"validation"</span>: {
+    <span class="key">"logic_check"</span>: <span class="str">"CONFIRMED"</span>,    <span class="cmt">// CONFIRMED|REFUTED|UNCERTAIN</span>
+    <span class="key">"reachability"</span>: <span class="str">"REACHABLE"</span>,  <span class="cmt">// REACHABLE|UNREACHABLE|UNKNOWN</span>
+    <span class="key">"test_coverage"</span>: <span class="str">"UNCOVERED"</span>, <span class="cmt">// COVERED|UNCOVERED|PARTIAL</span>
+    <span class="key">"consensus"</span>: <span class="str">"AGREE"</span>,          <span class="cmt">// AGREE|DISAGREE|N/A</span>
+    <span class="key">"final_verdict"</span>: <span class="str">"KEEP"</span>         <span class="cmt">// KEEP|DROP|DOWNGRADE</span>
+  }
+}</pre>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- 08 FILTER -->
+  <div class="section" id="filter">
+    <div class="sec-header">
+      <span class="sec-num">08</span>
+      <h2>缺陷过滤与透出策略</h2>
+    </div>
+
+    <p>过滤引擎通过三维矩阵（置信度 × 不确定性 × 分类配额）控制最终缺陷透出数量与质量。</p>
+
+    <div class="card" style="margin-top:16px; overflow-x:auto;">
+      <h3>置信度 × 不确定性 决策矩阵</h3>
+      <table class="conf-table" style="margin-top:16px;">
+        <thead>
+          <tr>
+            <th>置信度区间</th>
+            <th>不确定性: LOW</th>
+            <th>不确定性: MEDIUM</th>
+            <th>不确定性: HIGH</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="dot dot-red"></span>HIGH [0.8, 1.0]</td>
+            <td><span class="tag tag-red">直接透出</span></td>
+            <td><span class="tag tag-red">透出 + 不确定性标注</span></td>
+            <td><span class="tag tag-yellow">降级为 MEDIUM 透出</span></td>
+          </tr>
+          <tr>
+            <td><span class="dot dot-yellow"></span>MEDIUM [0.55, 0.8)</td>
+            <td><span class="tag tag-yellow">透出（低优先级）</span></td>
+            <td><span class="tag tag-yellow">按配额透出</span></td>
+            <td><span class="tag tag-green">仅聚合摘要，不展开</span></td>
+          </tr>
+          <tr>
+            <td><span class="dot dot-blue"></span>LOW [0.3, 0.55)</td>
+            <td><span class="tag tag-green">仅在 verbose 模式透出</span></td>
+            <td><span class="tag tag-green">丢弃</span></td>
+            <td><span class="tag tag-green">丢弃</span></td>
+          </tr>
+          <tr>
+            <td>VERY LOW [0, 0.3)</td>
+            <td colspan="3" style="text-align:center;color:var(--text3);">全部丢弃</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card">
+        <h3>📊 按类别配额控制</h3>
+        <p>防止某一类缺陷过多导致报告信噪比下降：</p>
+        <ul class="check-list" style="margin-top:10px;">
+          <li><strong>CRITICAL 级别</strong> — 无上限，全部透出</li>
+          <li><strong>HIGH 置信 工程缺陷</strong> — 上限 10 条/次</li>
+          <li><strong>High 置信 业务缺陷</strong> — 上限 8 条/次</li>
+          <li><strong>High 置信 安全缺陷</strong> — 上限 10 条/次</li>
+          <li><strong>Medium 置信 全类别</strong> — 总上限 15 条</li>
+          <li>同一 ChangeUnit 最多透出 3 条缺陷</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>🔗 去重与聚合策略</h3>
+        <ul class="check-list" style="margin-top:10px;">
+          <li><strong>指纹去重</strong> — (file, line_range, category) 三元组去重</li>
+          <li><strong>跨 Agent 合并</strong> — 不同 Agent 检出同一缺陷时取最高置信度，合并 evidence</li>
+          <li><strong>调用链去重</strong> — 若 caller 和 callee 均报同一问题，保留 callee 处报告</li>
+          <li><strong>覆盖率聚合</strong> — 同类缺陷多处出现时，保留最典型 3 处 + 给出总计数</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3>最终排序规则</h3>
+      <div class="schema-block" style="margin-top:10px;">
+        <div class="schema-title">SORT ALGORITHM</div>
+        <pre><span class="cmt">// 综合评分 = severity_weight × confidence × (1 - uncertainty_penalty)</span>
+score = <span class="key">severity_weights</span>[severity] × confidence × (<span class="num">1</span> - uncertainty_map[uncertainty])
+
+<span class="cmt">// severity_weights: CRITICAL=1.0, HIGH=0.8, MEDIUM=0.5, LOW=0.3</span>
+<span class="cmt">// uncertainty_map:  HIGH=0.4, MEDIUM=0.15, LOW=0.0</span>
+
+<span class="cmt">// 排序: 优先按 severity 分组，组内按 score 降序</span>
+sort by: (severity_rank ASC, score DESC)</pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- 09 SCHEMA -->
+  <div class="section" id="schema">
+    <div class="sec-header">
+      <span class="sec-num">09</span>
+      <h2>数据结构与最终输出格式</h2>
+    </div>
+
+    <div class="schema-block">
+      <div class="schema-title">FINAL DEFECT REPORT</div>
+      <pre>{
+  <span class="key">"report_id"</span>: <span class="str">"rpt_20240315_abc123"</span>,
+  <span class="key">"input"</span>: {
+    <span class="key">"repo"</span>: <span class="str">"git@github.com:org/repo.git"</span>,
+    <span class="key">"old_commit"</span>: <span class="str">"a1b2c3d"</span>,
+    <span class="key">"new_commit"</span>: <span class="str">"e4f5g6h"</span>,
+    <span class="key">"prd_url"</span>: <span class="str">"https://..."</span>
+  },
+  <span class="key">"summary"</span>: {
+    <span class="key">"total_change_units"</span>: <span class="num">47</span>,
+    <span class="key">"files_changed"</span>: <span class="num">12</span>,
+    <span class="key">"candidate_defects"</span>: <span class="num">38</span>,    <span class="cmt">// 检测阶段总数</span>
+    <span class="key">"validated_defects"</span>: <span class="num">21</span>,     <span class="cmt">// 校验后留存数</span>
+    <span class="key">"final_defects"</span>: <span class="num">15</span>,          <span class="cmt">// 过滤后透出数</span>
+    <span class="key">"by_severity"</span>: { <span class="str">"CRITICAL"</span>:<span class="num">1</span>, <span class="str">"HIGH"</span>:<span class="num">6</span>, <span class="str">"MEDIUM"</span>:<span class="num">8</span> },
+    <span class="key">"by_category"</span>: { <span class="str">"Engineering"</span>:<span class="num">7</span>, <span class="str">"Business"</span>:<span class="num">4</span>, <span class="str">"Security"</span>:<span class="num">4</span> }
+  },
+  <span class="key">"defects"</span>: [
+    {
+      <span class="key">"defect_id"</span>: <span class="str">"ENG-001"</span>,
+      <span class="key">"severity"</span>: <span class="str">"HIGH"</span>,
+      <span class="key">"category"</span>: <span class="str">"ConcurrencySafety"</span>,
+      <span class="key">"subcategory"</span>: <span class="str">"GoroutineLeak"</span>,
+      <span class="key">"agent"</span>: <span class="str">"EngineeringDefectAgent"</span>,
+      <span class="key">"confidence"</span>: <span class="num">0.87</span>,
+      <span class="key">"uncertainty"</span>: { <span class="key">"level"</span>: <span class="str">"LOW"</span>, <span class="key">"reasons"</span>: [] },
+      <span class="key">"location"</span>: {
+        <span class="key">"file"</span>: <span class="str">"internal/service/task.go"</span>,
+        <span class="key">"line_range"</span>: [<span class="num">42</span>, <span class="num">67</span>],
+        <span class="key">"change_unit"</span>: <span class="str">"service.TaskService.ProcessTask"</span>
+      },
+      <span class="key">"description"</span>: <span class="str">"goroutine 在 context 取消后未退出..."</span>,
+      <span class="key">"evidence"</span>: <span class="str">"第48行 go func() 未监听 ctx.Done()"</span>,
+      <span class="key">"fix_hint"</span>: <span class="str">"在 select 增加 case &lt;-ctx.Done(): return"</span>,
+      <span class="key">"prd_feature_ref"</span>: <span class="str">"F003"</span>,      <span class="cmt">// 关联需求（可选）</span>
+      <span class="key">"validation"</span>: {
+        <span class="key">"logic_check"</span>: <span class="str">"CONFIRMED"</span>,
+        <span class="key">"reachability"</span>: <span class="str">"REACHABLE"</span>,
+        <span class="key">"test_coverage"</span>: <span class="str">"UNCOVERED"</span>,
+        <span class="key">"final_verdict"</span>: <span class="str">"KEEP"</span>
+      }
+    }
+    <span class="cmt">// ... 更多缺陷</span>
+  ],
+  <span class="key">"change_units"</span>: [ <span class="cmt">/* ChangeUnit[] */</span> ],
+  <span class="key">"prd_features"</span>: [ <span class="cmt">/* FeatureSpec[] */</span> ],
+  <span class="key">"meta"</span>: {
+    <span class="key">"generated_at"</span>: <span class="str">"2024-03-15T10:30:00Z"</span>,
+    <span class="key">"duration_ms"</span>: <span class="num">18420</span>,
+    <span class="key">"model_used"</span>: <span class="str">"gpt-4o"</span>
+  }
+}</pre>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- 10 IMPL -->
+  <div class="section" id="impl">
+    <div class="sec-header">
+      <span class="sec-num">10</span>
+      <h2>实现路径与部署建议</h2>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>🛠 技术栈推荐</h3>
+        <ul class="check-list" style="margin-top:10px;">
+          <li><strong>主语言</strong> — Python（LLM 生态最完善）</li>
+          <li><strong>Tree-sitter</strong> — <code>tree-sitter</code> + <code>tree-sitter-go</code> Python binding</li>
+          <li><strong>Git 操作</strong> — <code>gitpython</code> 或直接 subprocess 调用 git</li>
+          <li><strong>LLM 调用</strong> — OpenAI SDK / Anthropic SDK，支持多模型切换</li>
+          <li><strong>并行执行</strong> — <code>asyncio</code> + <code>asyncio.gather</code> 并行三 Agent</li>
+          <li><strong>嵌入模型</strong> — OpenAI text-embedding-3-small（PRD 对齐）</li>
+          <li><strong>配置管理</strong> — Pydantic Settings + YAML 配置文件</li>
+        </ul>
+        <div class="tags" style="margin-top:12px;">
+          <span class="tag tag-blue">Python 3.11+</span>
+          <span class="tag tag-green">asyncio</span>
+          <span class="tag tag-purple">tree-sitter 0.21+</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>📈 性能优化策略</h3>
+        <ul class="check-list" style="margin-top:10px;">
+          <li><strong>增量分析</strong> — 仅分析变更文件，非全量</li>
+          <li><strong>Agent 并行</strong> — 三个检测 Agent 并发执行，P99 延迟由最慢决定</li>
+          <li><strong>LLM 批处理</strong> — 同 Agent 内多 ChangeUnit 批量送入单次 LLM 调用</li>
+          <li><strong>缓存复用</strong> — AST 解析结果、PRD 提取结果按 hash 缓存</li>
+          <li><strong>上下文裁剪</strong> — 超大函数仅截取 ±50 行变更区域送入 LLM</li>
+          <li><strong>校验并行</strong> — V-PASS 1/2/3 可独立并行，最后汇总</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top:16px;">
+      <div class="card">
+        <h3>⚙️ 关键配置参数</h3>
+        <div class="schema-block" style="margin-top:10px;">
+          <pre><span class="cmt"># config.yaml</span>
+<span class="key">detection</span>:
+  min_confidence_threshold: <span class="num">0.30</span>
+  context_lines: <span class="num">15</span>
+  max_caller_depth: <span class="num">3</span>
+  batch_size: <span class="num">5</span>  <span class="cmt"># units per LLM call</span>
+
+<span class="key">quota</span>:
+  critical_max: <span class="num">999</span>  <span class="cmt"># unlimited</span>
+  high_per_category: <span class="num">10</span>
+  medium_total: <span class="num">15</span>
+
+<span class="key">validation</span>:
+  enable_counterexample: <span class="kw">true</span>
+  enable_consensus: <span class="kw">true</span>
+  consensus_threshold: <span class="num">0.55</span></pre>
+        </div>
+      </div>
+      <div class="card">
+        <h3>🚀 部署模式</h3>
+        <ul class="check-list" style="margin-top:10px;">
+          <li><strong>CLI 工具</strong> — <code>go-defect-check --repo ... --old ... --new ...</code></li>
+          <li><strong>CI/CD 集成</strong> — GitHub Action / GitLab CI 步骤，PR 自动触发</li>
+          <li><strong>API 服务</strong> — FastAPI 封装，支持异步任务 + Webhook 回调</li>
+          <li><strong>IDE 插件</strong> — 通过 Language Server Protocol 集成 VS Code</li>
+        </ul>
+        <div class="warn-box" style="margin-top:12px;">
+          <p>⚠️ 生产环境建议为 LLM 调用配置 Retry + Timeout，单次 Agent 超时限制建议设为 60s，整体 Pipeline 超时 180s。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <h3>📋 项目模块结构</h3>
+      <div class="schema-block" style="margin-top:10px;">
+        <pre>go_defect_checker/
+├── <span class="key">input/</span>
+│   ├── parser.py          <span class="cmt"># 输入参数解析与验证</span>
+│   └── git_fetcher.py     <span class="cmt"># Git 操作封装</span>
+├── <span class="key">diff/</span>
+│   ├── diff_parser.py     <span class="cmt"># Unified diff 解析</span>
+│   └── change_context.py  <span class="cmt"># 变更上下文构建</span>
+├── <span class="key">syntax/</span>
+│   ├── treesitter_go.py   <span class="cmt"># Tree-sitter Go 解析器封装</span>
+│   ├── change_unit.py     <span class="cmt"># ChangeUnit 提取与对比</span>
+│   └── ref_graph.py       <span class="cmt"># 引用关系图构建</span>
+├── <span class="key">prd/</span>
+│   ├── fetcher.py         <span class="cmt"># PRD URL 抓取</span>
+│   └── extractor.py       <span class="cmt"># LLM 功能点提取</span>
+├── <span class="key">agents/</span>
+│   ├── base_agent.py      <span class="cmt"># Agent 基类</span>
+│   ├── engineering.py     <span class="cmt"># 工程缺陷 Agent</span>
+│   ├── business.py        <span class="cmt"># 业务缺陷 Agent</span>
+│   ├── security.py        <span class="cmt"># 安全缺陷 Agent</span>
+│   └── validator.py       <span class="cmt"># 校验 Agent</span>
+├── <span class="key">filter/</span>
+│   ├── deduplication.py   <span class="cmt"># 去重聚合</span>
+│   └── quota_filter.py    <span class="cmt"># 配额过滤与排序</span>
+├── <span class="key">output/</span>
+│   └── report.py          <span class="cmt"># 报告序列化</span>
+├── pipeline.py            <span class="cmt"># 主流水线编排</span>
+└── config.yaml            <span class="cmt"># 全局配置</span></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-left">GO-DEFECT-CHECKER · Technical Design v1.0 · 2024</div>
+    <div class="footer-right">
+      <span class="footer-tag">Tree-sitter</span>
+      <span class="footer-tag">Multi-Agent</span>
+      <span class="footer-tag">Golang</span>
+      <span class="footer-tag">LLM-powered</span>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

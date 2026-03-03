@@ -1,0 +1,30 @@
+llm:
+  base_url: "https://api.openai.com/v1"
+  api_key: ""           # override with GDC_LLM_API_KEY
+  model: "gpt-4o"       # override with GDC_LLM_MODEL
+  timeout_seconds: 60
+  max_retries: 3
+
+git:
+  work_dir: "/tmp/gdc-repos"
+  fetch_depth: 0        # 0 = full history
+
+analysis:
+  min_confidence_threshold: 0.30
+  include_test_files: false
+  context_lines: 10
+
+filter:
+  quota:
+    critical_max: -1    # unlimited
+    high_max_per_category: 10
+    medium_total_max: 15
+    max_per_change_unit: 3
+
+prd:
+  timeout_seconds: 30
+  max_content_length: 50000
+
+output:
+  format: "json"        # json | text
+  verbose: false
